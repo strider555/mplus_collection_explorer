@@ -16,6 +16,7 @@ let libguidesData = null; // Research Guide entries from libguides.json
 let creditsData = {}; // objectId -> [[name, nameTC, role, roleTC], ...] (sidecar)
 let mlscData = null; // M+ Library Special Collection artists [{name, nameTC, count}]
 let archivesData = null; // M+ Collection Archives [{name, ca, count, url, objects:[ids]}]
+let objectLinks = null; // recordId -> official M+ object/archive page URL (data/mplus-links.json)
 let objectById = new Map(); // fullObjects lookup by id
 let currentGraph = null;
 let currentFilter = 'all';
@@ -262,6 +263,11 @@ async function loadCreditsAndPatches() {
     const resp = await fetch('./data/archives.json?v=2');
     if (resp.ok) archivesData = await resp.json();
   } catch (e) { console.warn('archives not available'); }
+
+  try {
+    const resp = await fetch('./data/mplus-links.json?v=1');
+    if (resp.ok) objectLinks = await resp.json();
+  } catch (e) { console.warn('mplus-links not available'); }
 }
 
 // Initialize graph
@@ -921,10 +927,14 @@ function showArtworkPanel(artworkId) {
   if (artwork.medium) summaryParts.push(artwork.medium);
   document.getElementById('panelSummary').textContent = summaryParts.join(' · ') || 'No details available';
 
-  // Set details button URL - use M+ collection search since we don't have object slugs
+  // Set details button URL - direct link to the object's official M+ page
+  // (data/mplus-links.json, built from the M+ sitemap by object number);
+  // records with no official page fall back to the plain collection page
+  // (?q= is not applied by mplus.org.hk on load).
   const detailsBtn = document.getElementById('viewDetailsBtn');
-  const searchTitle = encodeURIComponent(artwork.title || '');
-  detailsBtn.href = `https://www.mplus.org.hk/en/collection/?q=${searchTitle}`;
+  const objectUrl = (objectLinks && (objectLinks[artwork.id] || objectLinks[String(artwork.id)]))
+    || 'https://www.mplus.org.hk/en/collection/';
+  detailsBtn.href = objectUrl;
   detailsBtn.classList.remove('disabled');
   detailsBtn.style.display = 'block';
 
