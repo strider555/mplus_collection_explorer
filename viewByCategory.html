@@ -147,6 +147,18 @@
       background: rgba(26, 31, 46, 0.8);
     }
 
+    .object-title-link {
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    .object-title-link:hover {
+      color: var(--gold);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      opacity: 1;
+    }
     .object-title {
       font-size: 16px;
       font-weight: 600;
@@ -329,12 +341,37 @@
       return url.searchParams.getAll(name);
     }
 
+    let objectLinks = null; // recordId -> official M+ object/archive page URL
+
+    // Official M+ page for an object; fallback is the plain collection page.
+    function objectOfficialUrl(id) {
+      return (objectLinks && (objectLinks[id] || objectLinks[String(id)]))
+        || 'https://www.mplus.org.hk/en/collection/';
+    }
+
+    // Put an object title inside a link to its official M+ page (new tab).
+    function linkObjectTitle(titleEl, obj) {
+      const a = document.createElement('a');
+      a.className = 'object-title-link';
+      a.href = objectOfficialUrl(obj.id);
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.title = 'View on mplus.org.hk';
+      a.textContent = obj.title || 'Untitled';
+      titleEl.textContent = '';
+      titleEl.appendChild(a);
+    }
+
     async function loadData() {
       const cacheBust = `v=${Date.now()}`;
-      const [indexResp, fullResp] = await Promise.all([
+      const [indexResp, fullResp, linksResp] = await Promise.all([
         fetch(`./data/museum-index.json?${cacheBust}`),
-        fetch(`./data/pulse.json?${cacheBust}`)
+        fetch(`./data/pulse.json?${cacheBust}`),
+        fetch('./data/mplus-links.json?v=1').catch(() => null)
       ]);
+      if (linksResp && linksResp.ok) {
+        try { objectLinks = await linksResp.json(); } catch (e) { /* titles fall back to collection page */ }
+      }
       if (!indexResp.ok) throw new Error('Failed to load collection data');
       const index = await indexResp.json();
       // Compatibility shim: legacy data files use 'nationality' — normalise to 'country'.
@@ -490,7 +527,7 @@
 
         const title = document.createElement('div');
         title.className = 'object-title';
-        title.textContent = obj.title || 'Untitled';
+        linkObjectTitle(title, obj);
         card.appendChild(title);
 
         if (obj.titleTC) {
@@ -665,7 +702,7 @@
           card.className = 'object-card';
           const titleEl = document.createElement('div');
           titleEl.className = 'object-title';
-          titleEl.textContent = obj.title || 'Untitled';
+          linkObjectTitle(titleEl, obj);
           card.appendChild(titleEl);
           if (obj.titleTC) {
             const tc = document.createElement('div');

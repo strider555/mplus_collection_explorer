@@ -1312,3 +1312,16 @@ html, body {
 #archiveMoreBtn:hover {
   background: #e5e7eb;
 }
+
+/* Object title as a link to its official M+ page */
+.object-title-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.object-title-link:hover {
+  color: #e6a817;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

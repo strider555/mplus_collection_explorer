@@ -17,6 +17,28 @@ let creditsData = {}; // objectId -> [[name, nameTC, role, roleTC], ...] (sideca
 let mlscData = null; // M+ Library Special Collection artists [{name, nameTC, count}]
 let archivesData = null; // M+ Collection Archives [{name, ca, count, url, objects:[ids]}]
 let objectLinks = null; // recordId -> official M+ object/archive page URL (data/mplus-links.json)
+
+// Official M+ page for an object (same URL as the panel's "View Full Details");
+// records with no official page fall back to the plain collection page.
+function objectOfficialUrl(id) {
+  return (objectLinks && (objectLinks[id] || objectLinks[String(id)]))
+    || 'https://www.mplus.org.hk/en/collection/';
+}
+
+// Put an object title inside a link to its official M+ page (new tab).
+// The click is stopped so card/panel click handlers don't also fire.
+function linkObjectTitle(titleEl, obj) {
+  const a = document.createElement('a');
+  a.className = 'object-title-link';
+  a.href = objectOfficialUrl(obj.id);
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.title = 'View on mplus.org.hk';
+  a.textContent = obj.title || 'Untitled';
+  a.addEventListener('click', (e) => e.stopPropagation());
+  titleEl.textContent = '';
+  titleEl.appendChild(a);
+}
 let objectById = new Map(); // fullObjects lookup by id
 let currentGraph = null;
 let currentFilter = 'all';
@@ -489,7 +511,7 @@ function showSidePanel(tagId) {
 
       const title = document.createElement('div');
       title.className = 'object-title';
-      title.textContent = obj.title || 'Untitled';
+      linkObjectTitle(title, obj);
 
       const titleTC = document.createElement('div');
       titleTC.className = 'object-title-tc';
@@ -734,7 +756,7 @@ function showArtistPanel(artistId) {
 
     const title = document.createElement('div');
     title.className = 'object-title';
-    title.textContent = obj.title || 'Untitled';
+    linkObjectTitle(title, obj);
 
     const titleTC = document.createElement('div');
     titleTC.className = 'object-title-tc';
@@ -824,7 +846,7 @@ function showArchivePanel(archiveName) {
 
         const title = document.createElement('div');
         title.className = 'object-title';
-        title.textContent = obj.title || 'Untitled';
+        linkObjectTitle(title, obj);
 
         const titleTC = document.createElement('div');
         titleTC.className = 'object-title-tc';
@@ -916,9 +938,18 @@ function showArtworkPanel(artworkId) {
   // Update color indicator (coral for artwork)
   document.getElementById('panelColorIndicator').style.background = '#ff6b6b';
 
-  // Update title
+  // Update title — the title itself links to the object's official M+ page
   const titleText = artwork.titleTC ? `${artwork.title} (${artwork.titleTC})` : artwork.title;
-  document.getElementById('panelTitle').textContent = titleText;
+  const panelTitleEl = document.getElementById('panelTitle');
+  panelTitleEl.textContent = '';
+  const panelTitleLink = document.createElement('a');
+  panelTitleLink.className = 'object-title-link';
+  panelTitleLink.href = objectOfficialUrl(artwork.id);
+  panelTitleLink.target = '_blank';
+  panelTitleLink.rel = 'noopener';
+  panelTitleLink.title = 'View on mplus.org.hk';
+  panelTitleLink.textContent = titleText;
+  panelTitleEl.appendChild(panelTitleLink);
   document.getElementById('panelTypeLabel').textContent = artwork.artistName || 'Unknown Artist';
 
   // Update summary
@@ -932,8 +963,7 @@ function showArtworkPanel(artworkId) {
   // records with no official page fall back to the plain collection page
   // (?q= is not applied by mplus.org.hk on load).
   const detailsBtn = document.getElementById('viewDetailsBtn');
-  const objectUrl = (objectLinks && (objectLinks[artwork.id] || objectLinks[String(artwork.id)]))
-    || 'https://www.mplus.org.hk/en/collection/';
+  const objectUrl = objectOfficialUrl(artwork.id);
   detailsBtn.href = objectUrl;
   detailsBtn.classList.remove('disabled');
   detailsBtn.style.display = 'block';
@@ -1426,7 +1456,7 @@ function showMultiSelectPanel() {
           if (slug) artistHtml = `<a href="https://www.mplus.org.hk/en/collection/makers/${slug}/" target="_blank" class="artist-card-link">${artistName}</a>`;
         }
       }
-      card.innerHTML = `<div class="object-title">${titleText}</div>${obj.titleTC ? `<div class="object-meta" style="color:var(--text-muted);font-size:12px;">${obj.titleTC}</div>` : ''}<div class="object-meta">${artistHtml}${date ? ` \u00b7 ${date}` : ''}</div>${obj.medium ? `<div class="object-meta" style="font-size:11px;color:var(--text-muted);">${obj.medium}</div>` : ''}`;
+      card.innerHTML = `<div class="object-title"><a class="object-title-link" href="${objectOfficialUrl(obj.id)}" target="_blank" rel="noopener" title="View on mplus.org.hk">${escapeHtml(titleText)}</a></div>${obj.titleTC ? `<div class="object-meta" style="color:var(--text-muted);font-size:12px;">${obj.titleTC}</div>` : ''}<div class="object-meta">${artistHtml}${date ? ` \u00b7 ${date}` : ''}</div>${obj.medium ? `<div class="object-meta" style="font-size:11px;color:var(--text-muted);">${obj.medium}</div>` : ''}`;
       grid.appendChild(card);
     });
     if (sharedObjs.length > 50) {
@@ -1691,7 +1721,7 @@ function setupSearch() {
             <div class="search-item" data-index="${globalIndex}" data-type="artwork" data-id="${item.id}">
               <div class="search-item-icon">🖼️</div>
               <div class="search-item-info">
-                <div class="search-item-name">${item.title}</div>
+                <div class="search-item-name"><a class="object-title-link" href="${objectOfficialUrl(item.id)}" target="_blank" rel="noopener" title="View on mplus.org.hk">${escapeHtml(item.title)}</a></div>
                 <div class="search-item-meta">
                   <span class="search-item-detail">${item.artistName || 'Unknown Artist'}</span>
                   ${item.date ? `<span class="search-item-detail">${item.date}</span>` : ''}
@@ -1770,6 +1800,11 @@ function setupSearch() {
 
   // Event delegation for dropdown clicks (mousedown + touchstart for mobile)
   function handleDropdownSelect(e) {
+    // Object-title links go straight to the official M+ page (new tab)
+    if (e.target.closest('.object-title-link')) {
+      searchDropdown.classList.remove('show');
+      return;
+    }
     e.preventDefault();
     const item = e.target.closest('.search-item');
     if (!item) return;
