@@ -159,6 +159,10 @@
       text-underline-offset: 3px;
       opacity: 1;
     }
+    .img-ic {
+      font-size: 0.85em;
+      white-space: nowrap;
+    }
     .object-title {
       font-size: 16px;
       font-weight: 600;
@@ -342,6 +346,7 @@
     }
 
     let objectLinks = null; // recordId -> official M+ object/archive page URL
+    let objectImages = {}; // recordId -> 1 when the record's M+ page shows an image
 
     // Official M+ page for an object; fallback is the plain collection page.
     function objectOfficialUrl(id) {
@@ -360,15 +365,26 @@
       a.textContent = obj.title || 'Untitled';
       titleEl.textContent = '';
       titleEl.appendChild(a);
+      if (objectImages[obj.id] || objectImages[String(obj.id)]) {
+        const ic = document.createElement('span');
+        ic.className = 'img-ic';
+        ic.textContent = ' \u{1F5BC}\uFE0F';
+        ic.title = 'Image available on the M+ website';
+        titleEl.appendChild(ic);
+      }
     }
 
     async function loadData() {
       const cacheBust = `v=${Date.now()}`;
-      const [indexResp, fullResp, linksResp] = await Promise.all([
+      const [indexResp, fullResp, linksResp, imagesResp] = await Promise.all([
         fetch(`./data/museum-index.json?${cacheBust}`),
         fetch(`./data/pulse.json?${cacheBust}`),
-        fetch('./data/mplus-links.json?v=1').catch(() => null)
+        fetch('./data/mplus-links.json?v=1').catch(() => null),
+        fetch('./data/mplus-images.json?v=1').catch(() => null)
       ]);
+      if (imagesResp && imagesResp.ok) {
+        try { objectImages = await imagesResp.json(); } catch (e) { /* no markers */ }
+      }
       if (linksResp && linksResp.ok) {
         try { objectLinks = await linksResp.json(); } catch (e) { /* titles fall back to collection page */ }
       }

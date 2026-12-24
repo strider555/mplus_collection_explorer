@@ -17,6 +17,26 @@ let creditsData = {}; // objectId -> [[name, nameTC, role, roleTC], ...] (sideca
 let mlscData = null; // M+ Library Special Collection artists [{name, nameTC, count}]
 let archivesData = null; // M+ Collection Archives [{name, ca, count, url, objects:[ids]}]
 let objectLinks = null; // recordId -> official M+ object/archive page URL (data/mplus-links.json)
+let objectImages = {}; // recordId -> 1 when the record's M+ page shows an image (data/mplus-images.json)
+
+// 🖼️ marker for records with an image on their official M+ page
+// (same marker as the Collection Archives Explorer; no image shown here).
+function hasObjectImage(id) {
+  return !!(objectImages[id] || objectImages[String(id)]);
+}
+function imageMarkHtml(id) {
+  return hasObjectImage(id)
+    ? ' <span class="img-ic" title="Image available on the M+ website">\u{1F5BC}\uFE0F</span>'
+    : '';
+}
+function appendImageMark(el, id) {
+  if (!hasObjectImage(id)) return;
+  const ic = document.createElement('span');
+  ic.className = 'img-ic';
+  ic.textContent = ' \u{1F5BC}\uFE0F';
+  ic.title = 'Image available on the M+ website';
+  el.appendChild(ic);
+}
 
 // Official M+ page for an object (same URL as the panel's "View Full Details");
 // records with no official page fall back to the plain collection page.
@@ -38,6 +58,7 @@ function linkObjectTitle(titleEl, obj) {
   a.addEventListener('click', (e) => e.stopPropagation());
   titleEl.textContent = '';
   titleEl.appendChild(a);
+  appendImageMark(titleEl, obj.id);
 }
 let objectById = new Map(); // fullObjects lookup by id
 let currentGraph = null;
@@ -290,6 +311,11 @@ async function loadCreditsAndPatches() {
     const resp = await fetch('./data/mplus-links.json?v=1');
     if (resp.ok) objectLinks = await resp.json();
   } catch (e) { console.warn('mplus-links not available'); }
+
+  try {
+    const resp = await fetch('./data/mplus-images.json?v=1');
+    if (resp.ok) objectImages = await resp.json();
+  } catch (e) { console.warn('mplus-images not available'); }
 }
 
 // Initialize graph
@@ -950,6 +976,7 @@ function showArtworkPanel(artworkId) {
   panelTitleLink.title = 'View on mplus.org.hk';
   panelTitleLink.textContent = titleText;
   panelTitleEl.appendChild(panelTitleLink);
+  appendImageMark(panelTitleEl, artwork.id);
   document.getElementById('panelTypeLabel').textContent = artwork.artistName || 'Unknown Artist';
 
   // Update summary
@@ -1456,7 +1483,7 @@ function showMultiSelectPanel() {
           if (slug) artistHtml = `<a href="https://www.mplus.org.hk/en/collection/makers/${slug}/" target="_blank" class="artist-card-link">${artistName}</a>`;
         }
       }
-      card.innerHTML = `<div class="object-title"><a class="object-title-link" href="${objectOfficialUrl(obj.id)}" target="_blank" rel="noopener" title="View on mplus.org.hk">${escapeHtml(titleText)}</a></div>${obj.titleTC ? `<div class="object-meta" style="color:var(--text-muted);font-size:12px;">${obj.titleTC}</div>` : ''}<div class="object-meta">${artistHtml}${date ? ` \u00b7 ${date}` : ''}</div>${obj.medium ? `<div class="object-meta" style="font-size:11px;color:var(--text-muted);">${obj.medium}</div>` : ''}`;
+      card.innerHTML = `<div class="object-title"><a class="object-title-link" href="${objectOfficialUrl(obj.id)}" target="_blank" rel="noopener" title="View on mplus.org.hk">${escapeHtml(titleText)}</a>${imageMarkHtml(obj.id)}</div>${obj.titleTC ? `<div class="object-meta" style="color:var(--text-muted);font-size:12px;">${obj.titleTC}</div>` : ''}<div class="object-meta">${artistHtml}${date ? ` \u00b7 ${date}` : ''}</div>${obj.medium ? `<div class="object-meta" style="font-size:11px;color:var(--text-muted);">${obj.medium}</div>` : ''}`;
       grid.appendChild(card);
     });
     if (sharedObjs.length > 50) {
@@ -1721,7 +1748,7 @@ function setupSearch() {
             <div class="search-item" data-index="${globalIndex}" data-type="artwork" data-id="${item.id}">
               <div class="search-item-icon">🖼️</div>
               <div class="search-item-info">
-                <div class="search-item-name"><a class="object-title-link" href="${objectOfficialUrl(item.id)}" target="_blank" rel="noopener" title="View on mplus.org.hk">${escapeHtml(item.title)}</a></div>
+                <div class="search-item-name"><a class="object-title-link" href="${objectOfficialUrl(item.id)}" target="_blank" rel="noopener" title="View on mplus.org.hk">${escapeHtml(item.title)}</a>${imageMarkHtml(item.id)}</div>
                 <div class="search-item-meta">
                   <span class="search-item-detail">${item.artistName || 'Unknown Artist'}</span>
                   ${item.date ? `<span class="search-item-detail">${item.date}</span>` : ''}
