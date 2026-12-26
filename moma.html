@@ -166,6 +166,26 @@ const tagColors = {
 const F = {i:'id',t:'title',a:'artistName',d:'date',m:'medium',dp:'department',cl:'classification',n:'nationality',de:'decade',u:'url'};
 function expand(o) { const r = {}; for (const [k,v] of Object.entries(o)) r[F[k]||k] = v; return r; }
 
+let artistUrlMap = new Map();
+function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// Link each artist in a (possibly multi-artist, comma-separated) name string
+// to their official MoMA artist page; unmatched names stay plain text.
+function artistLinksHtml(name) {
+  if (!name) return '';
+  return name.split(', ').map(part => {
+    const url = artistUrlMap.get(part);
+    return url
+      ? `<a href="${url}" target="_blank" rel="noopener" class="artist-link" title="View on moma.org">${escHtml(part)}</a>`
+      : escHtml(part);
+  }).join(', ');
+}
+function titleLinkHtml(obj) {
+  const title = escHtml(obj.title || 'Untitled');
+  return obj.id
+    ? `<a class="object-title-link" href="https://www.moma.org/collection/works/${obj.id}" target="_blank" rel="noopener" title="View on moma.org">${title}</a>`
+    : title;
+}
+
 async function loadData() {
   const resp = await fetch('./data/moma-graph.json');
   graphData = await resp.json();
@@ -193,7 +213,14 @@ async function loadData() {
 
   try {
     const aResp = await fetch('./data/moma-artists.json');
-    if (aResp.ok) artistData = await aResp.json();
+    if (aResp.ok) {
+      artistData = await aResp.json();
+      (artistData.artists || artistData).forEach(a => {
+        const url = a.momaUrl || (a.id ? `https://www.moma.org/artists/${a.id}` : null);
+        if (url && a.name) artistUrlMap.set(a.name, url);
+        if (url && a.DisplayName) artistUrlMap.set(a.DisplayName, url);
+      });
+    }
   } catch(e) {}
 
   initGraph();
@@ -362,16 +389,9 @@ async function showSidePanel() {
     batch.forEach(obj => {
       const card = document.createElement('div');
       card.className = 'object-card';
-      let artistHtml = obj.artistName || '';
-      if (artistHtml && artistData) {
-        const a = (artistData.artists||artistData).find(x => x.name === artistHtml || x.DisplayName === artistHtml);
-        if (a && (a.momaUrl || a.WikiQID)) {
-          const url = a.momaUrl || `https://www.wikidata.org/wiki/${a.WikiQID}`;
-          artistHtml = `<a href="${url}" target="_blank" class="artist-link">${artistHtml}</a>`;
-        }
-      }
+      const artistHtml = artistLinksHtml(obj.artistName || '');
       card.innerHTML =
-        `<div class="object-title">${obj.title||'Untitled'}</div>` +
+        `<div class="object-title">${titleLinkHtml(obj)}</div>` +
         `<div class="object-meta"><div class="object-meta-row">${artistHtml}${obj.date ? ' · '+obj.date : ''}</div></div>` +
         (obj.medium ? `<div class="object-meta" style="font-size:11px;color:var(--text-muted)">${obj.medium}</div>` : '') +
         (obj.id ? `<div style="margin-top:4px"><a href="https://www.moma.org/collection/works/${obj.id}" target="_blank" class="artist-link" style="font-size:11px">View on MoMA →</a></div>` : '');
@@ -470,8 +490,8 @@ function doSearch(input, dropdown) {
     html += '<div style="padding:4px 12px;font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;border-top:1px solid var(--border-color);margin-top:4px;padding-top:8px">Artworks</div>';
     html += artworkResults.map(o =>
       `<div class="search-item search-artwork" data-moma-id="${o.id||''}">`+
-      `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.title||'Untitled'}</span>`+
-      `<span class="search-count" style="flex-shrink:0">${o.artistName||''}</span></div>`
+      `<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${titleLinkHtml(o)}</span>`+
+      `<span class="search-count" style="flex-shrink:0">${escHtml(o.artistName||'')}</span></div>`
     ).join('');
   }
 
@@ -480,7 +500,8 @@ function doSearch(input, dropdown) {
     item.addEventListener('click', () => { selectTag(item.dataset.id); input.value=''; dropdown.classList.remove('open'); });
   });
   dropdown.querySelectorAll('.search-artwork').forEach(item => {
-    item.addEventListener('click', () => {
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('a')) { input.value=''; dropdown.classList.remove('open'); return; }
       const momaId = item.dataset.momaId;
       if (momaId) window.open(`https://www.moma.org/collection/works/${momaId}`, '_blank');
       input.value = ''; dropdown.classList.remove('open');
